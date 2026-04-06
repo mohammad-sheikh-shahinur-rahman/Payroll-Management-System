@@ -378,8 +378,8 @@ The system includes automated backup functionality:
 **Payroll Management System** is developed and maintained by **Mohammad Sheikh Shahinur Rahman**.
 
 - 🌐 **Website**: [https://shahinurrahman.com/](https://shahinurrahman.com/)
-- 📧 **Email**: contact@shahinurrahman.com
-- 💼 **LinkedIn**: [shahinur-rahman](https://linkedin.com/in/shahinur-rahman)
+- 📧 **Email**: info@shahinurrahman.com
+- 💼 **LinkedIn**: [mohammad-sheikh-shahinur-rahman](https://linkedin.com/in/mohammad-sheikh-shahinur-rahman)
 - 🐙 **GitHub**: Professional developer specializing in full-stack PHP applications
 
 ### About This Project
