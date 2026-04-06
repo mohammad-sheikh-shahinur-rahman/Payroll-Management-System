@@ -1,0 +1,208 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: payroll_system_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.1'
+        extensions: mbstring, intl, pdo_mysql, gd, zip, json
+        coverage: xdebug
+    
+    - name: Validate composer.json and composer.lock
+      run: composer validate --strict
+    
+    - name: Cache Composer packages
+      id: composer-cache
+      uses: actions/cache@v3
+      with:
+        path: vendor
+        key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-php-
+    
+    - name: Install dependencies
+      run: composer install --prefer-dist --no-progress
+    
+    - name: Create .env file
+      run: |
+        cp env.example .env
+        echo "DB_HOST=127.0.0.1" >> .env
+        echo "DB_NAME=payroll_system_test" >> .env
+        echo "DB_USER=root" >> .env
+        echo "DB_PASS=root" >> .env
+        echo "APP_ENV=testing" >> .env
+        echo "APP_DEBUG=true" >> .env
+    
+    - name: Wait for MySQL
+      run: |
+        while ! mysqladmin ping -h"127.0.0.1" -P"3306" --silent; do
+          sleep 1
+        done
+    
+    - name: Run database migrations
+      run: php migrate.php migrate
+    
+    - name: Run PHP CodeSniffer
+      run: vendor/bin/phpcs --standard=PSR12 --ignore=vendor/ includes/ admin/ employee/
+    
+    - name: Run PHPStan
+      run: vendor/bin/phpstan analyse --level=5 includes/ admin/ employee/
+    
+    - name: Run PHP-CS-Fixer check
+      run: vendor/bin/php-cs-fixer fix --dry-run --diff
+    
+    - name: Run PHPUnit tests
+      run: vendor/bin/phpunit --coverage-clover=coverage.xml
+    
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+        fail_ci_if_error: true
+
+  security:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.1'
+        extensions: mbstring, intl, pdo_mysql, gd, zip, json
+    
+    - name: Install dependencies
+      run: composer install --prefer-dist --no-progress
+    
+    - name: Run security tests
+      run: vendor/bin/phpunit tests/Security/
+    
+    - name: Check for known vulnerabilities
+      run: |
+        # Check for common security issues
+        echo "Checking for security issues..."
+        
+        # Check for hardcoded passwords
+        if grep -r "password.*=.*['\"][^'\"]*['\"]" . --exclude-dir=vendor --exclude-dir=.git; then
+          echo "Warning: Potential hardcoded passwords found"
+        fi
+        
+        # Check for SQL injection patterns
+        if grep -r "SELECT.*\$_GET\|SELECT.*\$_POST\|SELECT.*\$_REQUEST" . --exclude-dir=vendor --exclude-dir=.git; then
+          echo "Warning: Potential SQL injection patterns found"
+        fi
+        
+        # Check for XSS patterns
+        if grep -r "echo.*\$_GET\|echo.*\$_POST\|echo.*\$_REQUEST" . --exclude-dir=vendor --exclude-dir=.git; then
+          echo "Warning: Potential XSS patterns found"
+        fi
+
+  build:
+    needs: [test, security]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.1'
+        extensions: mbstring, intl, pdo_mysql, gd, zip, json
+    
+    - name: Install dependencies
+      run: composer install --prefer-dist --no-dev --optimize-autoloader
+    
+    - name: Create production build
+      run: |
+        # Create production build
+        mkdir -p build
+        cp -r admin build/
+        cp -r employee build/
+        cp -r includes build/
+        cp -r assets build/
+        cp -r migrations build/
+        cp -r uploads build/
+        cp -r backups build/
+        cp -r logs build/
+        cp -r temp build/
+        cp -r cache build/
+        cp *.php build/
+        cp *.json build/
+        cp *.xml build/
+        cp *.md build/
+        cp .htaccess build/
+        
+        # Remove development files
+        rm -rf build/tests
+        rm -rf build/.github
+        rm -rf build/.phpunit.cache
+        rm -rf build/vendor
+        rm build/composer.lock
+        rm build/phpunit.xml
+        rm build/.php-cs-fixer.php
+        rm build/phpstan.neon
+        
+        # Create production .env
+        cp env.example build/.env
+        sed -i 's/APP_ENV=production/APP_ENV=production/' build/.env
+        sed -i 's/APP_DEBUG=false/APP_DEBUG=false/' build/.env
+    
+    - name: Create deployment package
+      run: |
+        cd build
+        zip -r ../payroll-system-production.zip .
+    
+    - name: Upload build artifact
+      uses: actions/upload-artifact@v3
+      with:
+        name: payroll-system-production
+        path: payroll-system-production.zip
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Download build artifact
+      uses: actions/download-artifact@v3
+      with:
+        name: payroll-system-production
+    
+    - name: Deploy to staging (example)
+      run: |
+        echo "Deploying to staging server..."
+        # Add your deployment commands here
+        # Example: rsync, scp, or deployment to cloud platform
+        
+    - name: Notify deployment
+      run: |
+        echo "Deployment completed successfully!"
+        # Add notification logic here (Slack, email, etc.)

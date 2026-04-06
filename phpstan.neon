@@ -1,0 +1,59 @@
+parameters:
+    # Level 0 is the most lenient, level 9 is the strictest
+    level: 5
+    
+    # Paths to scan
+    paths:
+        - admin/
+        - employee/
+        - includes/
+        - *.php
+    
+    # Exclude paths
+    excludePaths:
+        - vendor/
+        - node_modules/
+        - temp/
+        - cache/
+        - backups/
+        - uploads/
+        - logs/
+    
+    # Ignore errors
+    ignoreErrors:
+        # Ignore undefined variable errors for now (will be fixed in security audit)
+        - '#Undefined variable \$[a-zA-Z_][a-zA-Z0-9_]*#'
+        - '#Undefined array key [a-zA-Z_][a-zA-Z0-9_]*#'
+        
+        # Ignore some PDO related errors that are false positives
+        - '#Call to an undefined method PDO::[a-zA-Z_][a-zA-Z0-9_]*#'
+        
+        # Ignore some session related errors
+        - '#Access to an undefined property \$_[A-Z_]*#'
+    
+    # Check missing calls
+    checkMissingIterableValueType: false
+    checkGenericClassInNonGenericObjectType: false
+    
+    # Treat PHP 7.4+ features as available
+    phpVersion: 70400
+    
+    # Scan files
+    scanFiles:
+        - includes/functions.php
+        - includes/config.php
+    
+    # Bootstrap file
+    bootstrapFiles:
+        - includes/config.php
+    
+    # Custom rules
+    customRules:
+        - PayrollSystem\PHPStan\Rules\SecurityRules
+    
+    # Memory limit
+    memoryLimit: '1G'
+    
+    # Parallel processing
+    parallel:
+        maximumNumberOfProcesses: 4
